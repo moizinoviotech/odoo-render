@@ -636,7 +636,7 @@ class OdooComPortalMirror(CustomerPortal):
             if dbname in ports:
                 label = f"127.0.0.1:{ports[dbname]}"
             else:
-                label = f"{dbname}.localhost:8070"
+                label = _demo_base().replace("http://", "").replace("https://", "")
             connect = f"/my/databases/connect/{dbname}"
             rows.append(f"""<tr class="filler-row" style="height: 0px"></tr>
 <tr class="oe_database_row oe_database_level0">
