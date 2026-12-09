@@ -2,12 +2,16 @@
   "name": "Odoo Live",
   "postCreateCommand": "bash .devcontainer/setup.sh",
   "postStartCommand": "bash .devcontainer/start.sh",
-  "forwardPorts": [8069],
+  "forwardPorts": [8069, 8070],
   "portsAttributes": {
     "8069": {
       "label": "Odoo",
       "visibility": "public",
       "onAutoForward": "openPreview"
+    },
+    "8070": {
+      "label": "Odoo Demo",
+      "visibility": "public"
     }
   },
   "hostRequirements": {
