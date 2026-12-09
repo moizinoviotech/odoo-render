@@ -10,7 +10,9 @@ from odoo.addons.odoo_com_my.mirror.fetcher import (
     get_mirror_page,
     inject_local_csrf,
     prepare_login_page,
+    rebase_hosts,
     reflect_local_login,
+    request_base,
     rewrite_html,
 )
 from odoo.addons.auth_signup.controllers.main import AuthSignupHome
@@ -150,7 +152,7 @@ class OdooComLoginMirror(AuthSignupHome):
         if request.env.user and not request.env.user._is_public():
             return request.redirect(redirect or kw.get("redirect") or "/my")
         if request.httprequest.method == "GET":
-            styled = self._styled_login(redirect or "")
+            styled = self._styled_login(redirect or "/my")
             return styled if styled is not None else super().web_login(redirect=redirect, **kw)
         response = super().web_login(redirect=redirect, **kw)
         if getattr(response, "template", None) == "web.login":
@@ -161,8 +163,9 @@ class OdooComLoginMirror(AuthSignupHome):
 
     def _styled_login(self, redirect="", error=False):
         query = request.httprequest.query_string.decode()
+        base = request_base()
         try:
-            body, ctype = get_mirror_page("/web/login", query, request.httprequest.url_root)
+            body, ctype = get_mirror_page("/web/login", query, base)
             body = inject_local_csrf(body, request.csrf_token())
             body = reflect_local_login(body, False)
             body = prepare_login_page(body, redirect)
@@ -170,10 +173,9 @@ class OdooComLoginMirror(AuthSignupHome):
             body = strip_navbar(body)
             if error:
                 body = _inject_login_error(body)
-            body = _inject_livechat_shim(
-                body.decode("utf-8", errors="replace"),
-                request.httprequest.url_root,
-            ).encode("utf-8")
+            text = rebase_hosts(body.decode("utf-8", errors="replace"), base)
+            text = _inject_livechat_shim(text, base)
+            body = text.encode("utf-8")
         except Exception:
             return None
         return request.make_response(
@@ -201,9 +203,10 @@ class OdooComLoginMirror(AuthSignupHome):
         return response
 
     def _styled_signup(self, error=""):
+        base = request_base()
         try:
             body = _SIGNUP_TEMPLATE.read_bytes()
-            body = rewrite_html(body, request.httprequest.url_root)
+            body = rewrite_html(body, base)
             body = inject_local_csrf(body, request.csrf_token())
             body = strip_captcha(body)
             body = strip_navbar(body)
@@ -222,9 +225,8 @@ class OdooComLoginMirror(AuthSignupHome):
                     count=1,
                 )
             text = text.replace("</body>", _SIGNUP_BUTTON_GUARD + "</body>", 1)
-            text = _inject_livechat_shim(
-                text, request.httprequest.url_root
-            )
+            text = rebase_hosts(text, base)
+            text = _inject_livechat_shim(text, base)
             body = text.encode("utf-8")
         except Exception:
             return None
