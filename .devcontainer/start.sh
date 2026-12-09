@@ -62,7 +62,7 @@ fi
 if ! curl -s -o /dev/null "http://127.0.0.1:$DEMO_PORT/web/login"; then
     echo "Starting Odoo (demo server)..."
     LOCAL_DEMO_ALLOW_PUBLIC=1 nohup python vendor/odoo/odoo-bin -c odoo-demo.conf \
-        --db-port "$DB_PORT" --http-interface 0.0.0.0 --no-database-list \
+        --db_port "$DB_PORT" --http-interface 0.0.0.0 --no-database-list \
         > /tmp/odoo-demo.log 2>&1 &
 fi
 
