@@ -2287,8 +2287,9 @@ def _styled_signup_response(error=""):
     """The main mirror's saved odoo.com signup page, posting to this DB."""
     try:
         fetcher = _load_mirror_fetcher()
+        base = fetcher.request_base()
         body = _ODOO_COM_SIGNUP_PAGE.read_bytes()
-        body = fetcher.rewrite_html(body, request.httprequest.url_root)
+        body = fetcher.rewrite_html(body, base)
         body = _inject_login_csrf(body, request.csrf_token())
         text = body.decode("utf-8", errors="replace")
         text = _CAPTCHA_REMOTE_SCRIPT_RE.sub("", text)
@@ -2315,6 +2316,7 @@ def _styled_signup_response(error=""):
                 count=1,
             )
         text = text.replace("</body>", _SIGNUP_BUTTON_GUARD + "</body>", 1)
+        text = fetcher.rebase_hosts(text, base)
         body = text.encode("utf-8")
     except Exception:
         _logger.exception("local_demo: styled signup page failed")

@@ -24,6 +24,7 @@ from odoo.addons.odoo_com_my.mirror.fetcher import (
     personalize_account_home,
     proxy_jsonrpc,
     read_odoo_com_cookie_header,
+    request_base,
     rewrite_html,
     show_local_user,
 )
@@ -38,7 +39,7 @@ class OdooComPortalMirror(CustomerPortal):
             body, ctype = get_mirror_page(
                 path,
                 request.httprequest.query_string.decode(),
-                request.httprequest.url_root,
+                request_base(),
             )
         except Exception:
             return None
@@ -49,7 +50,7 @@ class OdooComPortalMirror(CustomerPortal):
             body = inject_local_csrf(body, request.csrf_token())
             body = _inject_livechat_shim(
                 body.decode("utf-8", errors="replace"),
-                request.httprequest.url_root,
+                request_base(),
             ).encode("utf-8")
         return request.make_response(
             body,
@@ -62,7 +63,7 @@ class OdooComPortalMirror(CustomerPortal):
 
     def _mirror_portal(self, path: str) -> http.Response:
         query = request.httprequest.query_string.decode()
-        base = request.httprequest.url_root
+        base = request_base()
         try:
             body, ctype = get_mirror_page(path, query, base, force_refresh=False)
         except UpstreamRedirect as exc:
@@ -356,7 +357,7 @@ class OdooComPortalMirror(CustomerPortal):
     def _in_portal_page(self, response, title, class_name):
         """Header and footer from odoo.com, with this page in the portal column."""
         try:
-            shell, _ctype = get_mirror_page("/my", "", request.httprequest.url_root)
+            shell, _ctype = get_mirror_page("/my", "", request_base())
             response.flatten()
             local = response.get_data(as_text=True)
             _at, inner = _div_with_class(local, class_name)
@@ -377,7 +378,7 @@ class OdooComPortalMirror(CustomerPortal):
         body = inject_local_csrf(html.encode("utf-8"), request.csrf_token())
         body = _inject_livechat_shim(
             body.decode("utf-8", errors="replace"),
-            request.httprequest.url_root,
+            request_base(),
         ).encode("utf-8")
         return request.make_response(
             body,
@@ -393,7 +394,7 @@ class OdooComPortalMirror(CustomerPortal):
         """odoo.com invoice page with this user's real local invoices."""
         try:
             body, _ctype = get_mirror_page(
-                "/my/invoices", "", request.httprequest.url_root
+                "/my/invoices", "", request_base()
             )
             html = body.decode("utf-8", errors="replace")
         except Exception:
@@ -543,7 +544,7 @@ class OdooComPortalMirror(CustomerPortal):
 
         try:
             body, ctype = get_mirror_page(
-                "/my/databases", "", request.httprequest.url_root
+                "/my/databases", "", request_base()
             )
             html = body.decode("utf-8", errors="replace")
         except Exception:
@@ -720,7 +721,7 @@ class OdooComPortalMirror(CustomerPortal):
         if user and not user._is_public():
             html = show_local_user(html.encode("utf-8")).decode("utf-8")
         html = inject_local_csrf(html.encode("utf-8"), request.csrf_token()).decode("utf-8")
-        html = _inject_livechat_shim(html, request.httprequest.url_root)
+        html = _inject_livechat_shim(html, request_base())
         return request.make_response(
             html.encode("utf-8"),
             headers=[("Content-Type", "text/html; charset=utf-8")],
@@ -984,7 +985,7 @@ def _graft_portal_page(
 
 def _affiliation_links() -> list[dict]:
     user = request.env.user
-    root = request.httprequest.url_root.rstrip("/")
+    root = request_base().rstrip("/")
     trackers = request.env["link.tracker"].sudo().search(
         [("label", "=like", f"odoo-com-affiliate:{user.id}:%")],
         order="id desc",
@@ -1026,7 +1027,7 @@ def _odoo_com_shell() -> str:
     except OSError:
         return ""
     try:
-        raw = rewrite_html(raw, request.httprequest.url_root)
+        raw = rewrite_html(raw, request_base())
     except Exception:
         pass
     return raw.decode("utf-8", errors="replace")
@@ -1049,7 +1050,7 @@ def _odoo_portal_shell() -> str:
 def _portal_shell() -> str:
     """Prefer the live /my mirror; otherwise use the exact odoo.com shell."""
     try:
-        shell, _ctype = get_mirror_page("/my", "", request.httprequest.url_root)
+        shell, _ctype = get_mirror_page("/my", "", request_base())
         text = shell.decode("utf-8", errors="replace")
         if "o_portal_wrap" in text:
             return text

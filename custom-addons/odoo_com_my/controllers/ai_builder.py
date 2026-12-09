@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from odoo import http
 from odoo.http import request
 
-from odoo.addons.odoo_com_my.mirror.fetcher import _inject_livechat_shim
+from odoo.addons.odoo_com_my.mirror.fetcher import _inject_livechat_shim, request_base
 
 _logger = logging.getLogger(__name__)
 
@@ -773,7 +773,7 @@ class OdooComAiBuilder(http.Controller):
                 sitemap=False, multilang=False)
     def ai_builder(self, **kw):
         return request.make_response(
-            _inject_livechat_shim(_PAGE, request.httprequest.url_root),
+            _inject_livechat_shim(_PAGE, request_base()),
             headers=[("Content-Type", "text/html; charset=utf-8")],
         )
 

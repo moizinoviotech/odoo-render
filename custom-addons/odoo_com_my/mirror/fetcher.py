@@ -133,6 +133,47 @@ _MIRROR_LANGS = (
 
 _ODOO_HOSTS = {"www.odoo.com", "odoo.com"}
 
+# Absolute asset links inside cached odoo.com pages.  The mirror caches the
+# HTML, so a page captured under one origin (localhost for local runs, or an
+# older Cloudflare quick-tunnel host) must be rebased to the origin the
+# current request arrived on, otherwise the browser asks for a dead host or
+# blocks http on an https page.
+_ABS_MIRROR_RE = re.compile(r"https?://[^\"'\s\\<>]+(?=/mirror-asset)")
+_LOCAL_HOST_RE = re.compile(r"https?://(?:127\.0\.0\.1|localhost)(?::\d+)?")
+_TUNNEL_HOST_RE = re.compile(r"https?://[A-Za-z0-9-]+\.trycloudflare\.com")
+
+
+def request_base() -> str:
+    """Absolute origin this request was addressed to.
+
+    Works behind Cloudflare Tunnel / any reverse proxy.  Odoo's own
+    ``url_root`` only honours proxy headers when ``X-Forwarded-Host`` is
+    present, which cloudflared does not send; ``X-Forwarded-Proto`` is, so
+    use it here to keep generated URLs on https://<public-host> instead of
+    http://<public-host> (which browsers block as mixed content).
+    """
+    from odoo.http import request
+
+    http_req = request.httprequest
+    proto = (http_req.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip()
+    if not proto:
+        proto = http_req.scheme or "http"
+    host = (http_req.headers.get("X-Forwarded-Host") or "").split(",")[0].strip()
+    if not host:
+        host = http_req.host or ""
+    if not host:
+        return http_req.url_root.rstrip("/")
+    return f"{proto}://{host}".rstrip("/")
+
+
+def rebase_hosts(text: str, base: str) -> str:
+    text = _ABS_MIRROR_RE.sub(base, text)
+    text = _LOCAL_HOST_RE.sub(base, text)
+    text = _TUNNEL_HOST_RE.sub(base, text)
+    if base.startswith("https://"):
+        text = text.replace("http://" + base[len("https://"):], base)
+    return text
+
 
 class UpstreamRedirect(Exception):
     """odoo.com sent the browser to a different host (docs, etc.)."""
@@ -824,9 +865,16 @@ def get_mirror_page(path: str, query: str, base_url: str, force_refresh: bool = 
     # assets pointing at the local CDN proxy).
     # Captured pages are saved by path alone; always look up the empty-query
     # key too, so links like /my/invoices?filterby=invoices show the real page.
+    base = base_url.rstrip("/")
+
+    def rebase(body: bytes) -> bytes:
+        # Cached pages may have been captured under localhost or an older
+        # tunnel host; always point them at the current origin.
+        return rebase_hosts(body.decode("utf-8", errors="replace"), base).encode("utf-8")
+
     exact = _PAGES_ROOT / _cache_key(path, "")
     if exact.is_file() and not force_refresh:
-        return exact.read_bytes(), "text/html; charset=utf-8"
+        return rebase(exact.read_bytes()), "text/html; charset=utf-8"
     _CACHE_ROOT.mkdir(parents=True, exist_ok=True)
     cache_html = _cache_file(path, query)
     if cache_html.is_file() and not force_refresh:
@@ -835,15 +883,17 @@ def get_mirror_page(path: str, query: str, base_url: str, force_refresh: bool = 
             cache_html.unlink(missing_ok=True)
         else:
             if path in ("/my", "/my/home"):
-                updated = _prepare_account_home(cached.decode("utf-8", errors="replace")).encode("utf-8")
+                updated = _prepare_account_home(
+                    cached.decode("utf-8", errors="replace")
+                ).encode("utf-8")
                 if updated != cached:
                     cache_html.write_bytes(updated)
-                return updated, "text/html; charset=utf-8"
-            return cached, "text/html; charset=utf-8"
+                return rebase(updated), "text/html; charset=utf-8"
+            return rebase(cached), "text/html; charset=utf-8"
 
     body, ctype = fetch_upstream(path, query)
     if "text/html" in ctype:
-        body = rewrite_html(body, base_url)
+        body = rewrite_html(body, base)
         if path != "/web/login" and _is_login_document(body):
             raise RuntimeError(f"{path} came back as the login page")
         if path in ("/my", "/my/home"):

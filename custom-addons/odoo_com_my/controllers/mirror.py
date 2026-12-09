@@ -14,7 +14,9 @@ from odoo.addons.odoo_com_my.mirror.fetcher import (
     inject_local_csrf,
     localize_trial_page,
     mirror_path_allowed,
+    rebase_hosts as _rebase_hosts,
     reflect_local_login,
+    request_base as _request_base,
     mirror_route_paths,
     show_local_user,
 )
@@ -94,7 +96,7 @@ _CSS_URL_RE = _re.compile(rb"url\(([\x27\"]?)(/(?!/)[^)\x27\"]+)\1\)")
 def _rewrite_css_urls(body: bytes) -> bytes:
     """Fonts/icons inside proxied CSS use root-relative URLs that would hit
     the local Odoo asset controller; point them at the CDN proxy instead."""
-    base = request.httprequest.url_root.rstrip("/").encode()
+    base = _request_base().encode()
 
     def _sub(match):
         quote_char, path = match.group(1), match.group(2)
@@ -155,7 +157,7 @@ class OdooComMirror(http.Controller):
                 ctype = type_file.read_text().strip() if type_file.is_file() else "application/octet-stream"
                 if "css" in ctype:
                     body = _rewrite_css_urls(body)
-                return request.make_response(body, headers=[("Content-Type", ctype)])
+                return request.make_response(body, headers=[("Content-Type", ctype), ("Access-Control-Allow-Origin", "*"), ("Cross-Origin-Resource-Policy", "cross-origin")])
         except OSError:
             pass
         try:
@@ -173,7 +175,7 @@ class OdooComMirror(http.Controller):
                 pass
             if "css" in ctype:
                 body = _rewrite_css_urls(body)
-            return request.make_response(body, headers=[("Content-Type", ctype)])
+            return request.make_response(body, headers=[("Content-Type", ctype), ("Access-Control-Allow-Origin", "*"), ("Cross-Origin-Resource-Policy", "cross-origin")])
         except Exception:
             # Offline (or upstream down): never leave a broken image on the
             # page - answer with a transparent 1x1 placeholder so the
@@ -223,7 +225,7 @@ class OdooComMirror(http.Controller):
         try:
             if body_file.is_file():
                 ctype = type_file.read_text().strip() if type_file.is_file() else "application/octet-stream"
-                return request.make_response(body_file.read_bytes(), headers=[("Content-Type", ctype)])
+                return request.make_response(body_file.read_bytes(), headers=[("Content-Type", ctype), ("Access-Control-Allow-Origin", "*"), ("Cross-Origin-Resource-Policy", "cross-origin")])
         except OSError:
             pass
         try:
@@ -237,14 +239,14 @@ class OdooComMirror(http.Controller):
                 type_file.write_text(ctype)
             except Exception:
                 pass
-            return request.make_response(body, headers=[("Content-Type", ctype)])
+            return request.make_response(body, headers=[("Content-Type", ctype), ("Access-Control-Allow-Origin", "*"), ("Cross-Origin-Resource-Policy", "cross-origin")])
         except Exception:
             return request.not_found()
 
     def _mirror_response(self, path: str, query: str):
         if not mirror_path_allowed(path):
             return request.redirect(f"{_ODOO_ORIGIN}{path}", local=False)
-        base = request.httprequest.url_root
+        base = _request_base()
         try:
             body, ctype = get_mirror_page(path, query, base)
         except UpstreamRedirect as exc:
@@ -288,6 +290,12 @@ class OdooComMirror(http.Controller):
                     )
                 body = text.encode("utf-8")
         if "text/html" in ctype:
+            text = body.decode("utf-8", errors="replace")
+            # Pages cached under another origin (localhost for local runs or
+            # an older Cloudflare quick-tunnel host) must point at the origin
+            # this request actually arrived on, and never load http:// assets
+            # on an https:// page (browsers block that as mixed content).
+            body = _rebase_hosts(text, base).encode("utf-8")
             # Cached odoo.com pages still need local live-chat wiring; don't
             # rely on _inject_livechat_shim having run at cache time.
             body = _inject_livechat_shim(
