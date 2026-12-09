@@ -1,0 +1,27 @@
+.git
+.gitignore
+.venv
+db-dumps
+db-schema
+local-db
+pgdata
+pgdata_salvage
+
+# Runtime data not needed in the image (filestore is copied explicitly)
+data/sessions
+data/standalone
+
+# Main site config only uses vendor/odoo/addons; design themes are for the demo site
+vendor/design-themes
+
+# Intermediate dump artifacts (the .gz seed is kept)
+deploy/odoo-db.sql
+deploy/dump.err
+deploy/restore.out
+deploy/restore.err
+deploy/restore2.out
+deploy/restore2.err
+
+*.log
+__pycache__
+*.pyc
