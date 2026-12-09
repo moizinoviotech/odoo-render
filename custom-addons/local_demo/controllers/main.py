@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import secrets
 import threading
@@ -387,6 +388,13 @@ _PROGRESS_PAGE = """<!DOCTYPE html>
 
 def _is_local():
     return request.httprequest.remote_addr in _LOCAL_ADDRS
+
+
+def _trial_entry_allowed():
+    """Trial entry points are localhost-only by default. A public deployment
+    (Codespaces, tunnel) can opt in with LOCAL_DEMO_ALLOW_PUBLIC=1.
+    Destructive endpoints (/demo/drop, /demo/dbs) stay localhost-only."""
+    return _is_local() or os.environ.get("LOCAL_DEMO_ALLOW_PUBLIC") == "1"
 
 
 _CONFIGURE_PAGE = """<!DOCTYPE html>
@@ -2346,7 +2354,7 @@ class LocalDemo(http.Controller):
     @http.route("/demo/go", type="http", auth="none", csrf=False, sitemap=False)
     def go(self, domain="", apps="", name="", company="", email="", auto="",
            prompt="", **kw):
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         template = (kw.get("template") or "new").strip().lower()
         domain = (domain or "").strip().lower()
@@ -2417,7 +2425,7 @@ class LocalDemo(http.Controller):
         then land on the first business app that was built (CRM, POS, ...)
         so every chosen service is visibly there; website-only trials land
         on the generated site."""
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         from urllib.parse import quote
 
@@ -2451,7 +2459,7 @@ class LocalDemo(http.Controller):
         """Generate the website (theme, homepage snippets, menus) exactly
         like the configurator wizard would. Runs as a real authenticated
         request because theme installation requires the request's env."""
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         selected = [a.strip() for a in (apps or "").split(",") if a.strip()]
         template = (kw.get("template") or "new").strip().lower()
@@ -2460,7 +2468,7 @@ class LocalDemo(http.Controller):
 
     @http.route("/demo/status", type="http", auth="none", csrf=False, sitemap=False)
     def status(self, domain="", **kw):
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         dbname = (domain or "").strip().lower()
         state = _TRIAL_BUILDS.get(dbname)
@@ -2477,7 +2485,7 @@ class LocalDemo(http.Controller):
     )
     def standalone_ai_edit(self, dbname, **kw):
         """Let a visitor change an already-built site in plain language."""
-        if not _is_local() or not _standalone_exists(dbname):
+        if not _trial_entry_allowed() or not _standalone_exists(dbname):
             return request.not_found()
         prompt = (kw.get("prompt") or "").strip()
         if not prompt:
@@ -2508,7 +2516,7 @@ class LocalDemo(http.Controller):
 
         from odoo.addons.local_demo.controllers import standalone as sa
 
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         root = os.path.realpath(_standalone_dir(dbname))
         if not os.path.isdir(root):
@@ -2566,7 +2574,7 @@ class LocalDemo(http.Controller):
     @http.route("/demo/backend/<string:dbname>", type="http", auth="none", csrf=False, sitemap=False)
     def backend(self, dbname, **kw):
         """Sign into any local database and open its backend (no password)."""
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", dbname or ""):
             return request.not_found()
@@ -2577,19 +2585,19 @@ class LocalDemo(http.Controller):
             _logger.exception("local_demo: backend open failed for %s", dbname)
             return request.not_found()
         return request.redirect(
-            f"http://127.0.0.1:8070/odoo?db={dbname}", local=False
+            f"/odoo?db={dbname}"
         )
 
     @http.route("/demo/enter", type="http", auth="none", csrf=False, sitemap=False)
     def enter(self, domain="", apps="", key="", auto="", prompt="", **kw):
-        if not _is_local():
+        if not _trial_entry_allowed():
             return request.not_found()
         domain = (domain or "").strip().lower()
         dbname = domain
         if _standalone_exists(dbname):
             # Static from-scratch site: no login, no Odoo session.
             return request.redirect(
-                "http://127.0.0.1:8070/site/%s/" % dbname, local=False
+                f"/site/{dbname}/"
             )
         if not _db_exists(dbname):
             return request.redirect(f"/demo/go?{request.httprequest.query_string.decode()}")

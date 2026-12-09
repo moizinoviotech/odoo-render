@@ -30,6 +30,17 @@ from odoo.addons.odoo_com_my.mirror.fetcher import (
 )
 
 
+def _demo_base():
+    """Base URL of the demo/trial server (port 8070). Configurable so a
+    public deployment can point at its own public demo address."""
+    return (
+        request.env["ir.config_parameter"]
+        .sudo()
+        .get_str("odoo_com_my.demo_base", "http://127.0.0.1:8070")
+        .rstrip("/")
+    )
+
+
 class OdooComPortalMirror(CustomerPortal):
     """Serve the real odoo.com customer portal HTML (session cookies on disk)."""
 
@@ -502,12 +513,12 @@ class OdooComPortalMirror(CustomerPortal):
         ):
             # From-scratch static site: no Odoo database involved.
             return request.redirect(
-                f"http://127.0.0.1:8070/site/{dbname}/", local=False
+                f"{_demo_base()}/site/{dbname}/", local=False
             )
         if dbname in trials:
             entry = trials[dbname]
             apps = entry.get("apps", "") if isinstance(entry, dict) else ""
-            target = f"http://{dbname}.localhost:8070/demo/enter?domain={dbname}"
+            target = f"{_demo_base()}/demo/enter?domain={dbname}"
             if apps:
                 target += f"&apps={apps}"
             # The trial owner (logged in here with the creation email)
@@ -533,7 +544,7 @@ class OdooComPortalMirror(CustomerPortal):
         # password prompt.
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", dbname or ""):
             return request.redirect(
-                f"http://127.0.0.1:8070/demo/backend/{dbname}", local=False
+                f"{_demo_base()}/demo/backend/{dbname}", local=False
             )
         return request.not_found()
 
