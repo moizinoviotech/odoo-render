@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Runs every time the Codespace starts: brings up PostgreSQL + Odoo.
+# Runs every time the Codespace starts: brings up PostgreSQL + Odoo (main site + demo server).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PORT=8069
+DEMO_PORT=8070
 PGDATA="$HOME/.pgdata"
 PGBIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
 export PATH="$PGBIN:$PATH"
@@ -28,12 +29,14 @@ if [ "$(psql -h 127.0.0.1 -U odoo -d odoo -tAc "SELECT to_regclass('public.ir_mo
     echo "Seed restore finished."
 fi
 
-# --- Odoo -------------------------------------------------------------------
+DB_PORT="${PG_PORT:-5432}"
+
+# --- Main site (port 8069) ---------------------------------------------------
 cat > /tmp/odoo.conf <<EOF
 [options]
 admin_passwd = ${ADMIN_PASSWD:-admin}
 db_host = 127.0.0.1
-db_port = 5432
+db_port = ${DB_PORT}
 db_user = odoo
 db_password = false
 db_name = odoo
@@ -51,13 +54,23 @@ log_level = info
 EOF
 
 if ! curl -s -o /dev/null "http://127.0.0.1:$PORT/web/login"; then
-    echo "Starting Odoo..."
+    echo "Starting Odoo (main site)..."
     nohup python vendor/odoo/odoo-bin -c /tmp/odoo.conf > /tmp/odoo.log 2>&1 &
 fi
 
-# --- Make the forwarded port public -----------------------------------------
-if command -v gh >/dev/null 2>&1 && [ -n "${CODESPACE_NAME:-}" ]; then
-    gh codespace ports visibility "$PORT:public" -c "$CODESPACE_NAME" >/dev/null 2>&1 || true
+# --- Demo / trial server (port 8070) ---------------------------------------
+if ! curl -s -o /dev/null "http://127.0.0.1:$DEMO_PORT/web/login"; then
+    echo "Starting Odoo (demo server)..."
+    LOCAL_DEMO_ALLOW_PUBLIC=1 nohup python vendor/odoo/odoo-bin -c odoo-demo.conf \
+        --db-port "$DB_PORT" --http-interface 0.0.0.0 --no-database-list \
+        > /tmp/odoo-demo.log 2>&1 &
 fi
 
-echo "Odoo start ho raha hai: http://localhost:$PORT"
+# --- Make the forwarded ports public ----------------------------------------
+if command -v gh >/dev/null 2>&1 && [ -n "${CODESPACE_NAME:-}" ]; then
+    gh codespace ports visibility "$PORT:public" -c "$CODESPACE_NAME" >/dev/null 2>&1 || true
+    gh codespace ports visibility "$DEMO_PORT:public" -c "$CODESPACE_NAME" >/dev/null 2>&1 || true
+fi
+
+echo "Main site   : http://localhost:$PORT"
+echo "Demo server : http://localhost:$DEMO_PORT"
