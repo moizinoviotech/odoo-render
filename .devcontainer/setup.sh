@@ -7,7 +7,7 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
     postgresql postgresql-client \
     wkhtmltopdf \
-    build-essential libbz2-dev libffi-dev libjpeg62-turbo-dev libldap-2.5-0 \
+    build-essential libbz2-dev libffi-dev libjpeg62-turbo-dev libldap2-dev libldap-2.5-0 \
     liblzma-dev libmagic1 libncurses-dev libpq-dev libreadline-dev \
     libsasl2-dev libsqlite3-dev libssl-dev libxml2-dev libxslt1-dev \
     libzstd-dev zlib1g-dev \
